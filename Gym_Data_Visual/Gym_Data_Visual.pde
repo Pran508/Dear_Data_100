@@ -3,7 +3,7 @@ float height = 250;
 int sides = 48;
 
 void setup() {
-    size(800, 800, P3D);
+    size(600, 800, P3D);
     smooth(8);
 }
 
