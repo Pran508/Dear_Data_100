@@ -1,23 +1,46 @@
-float radius = 100;
-float height = 250;
+float radius = 12;
+float height = 400;
 int sides = 48;
+float plateRadius = 90;
+float plateThickness = 20;
+float plateOffset = 140;
 
 void setup() {
-    size(600, 800, P3D);
-    smooth(8);
+    size(600, 450, P3D);
+    surface.setLocation(100, 100);
 }
 
 void draw() {
     background(30);
     lights();
-
+    
     translate(width / 2, height / 2, 0);
-    rotateX(map(mouseY, 0, height, -PI, PI));
-    rotateY(map(mouseX, 0, width, -PI, PI));
-
+    
+    // Mouse left = anti-clockwise, mouse right = clockwise
+    float angle = map(mouseX, 0, width, -PI, PI);
+    rotateZ(angle);
+    
+    rotateZ(HALF_PI);
+    
     fill(80, 160, 255);
-    stroke(20);
+    noStroke();
     drawCylinder(radius, height, sides);
+    
+    fill(60);
+    
+    pushMatrix();
+    translate(0, -plateOffset, 0); // Left plate 
+    drawCylinder(plateRadius, plateThickness, sides);
+    popMatrix();
+    
+    pushMatrix();
+    translate(0, plateOffset, 0);
+    drawCylinder(plateRadius, plateThickness, sides);
+    popMatrix();
+    
+    
+
+    
 }
 
 void drawCylinder(float r, float hgt, int n) {
