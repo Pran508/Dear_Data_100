@@ -22,7 +22,7 @@ void draw() {
     
     rotateZ(HALF_PI);
     
-    fill(80, 160, 255);
+    fill(147, 145, 145);
     noStroke();
     drawCylinder(radius, height, sides);
     
@@ -48,12 +48,30 @@ void drawCylinder(float r, float hgt, int n) {
     
     // Side Hall 
     beginShape(QUAD_STRIP);
-    for (int i = 0; i <= n; i++) {
-        float angle = TWO_PI / n * i;
-        float x = cos(angle) * r;
-        float z = sin(angle) * r;
-        vertex(x, -half, z);
-        vertex(x, half, z);
+    for (int i = 0; i <=n; i++) {
+      float angle = TWO_PI / n * i;
+      float x = cos(angle) * r;
+      float z = sin(angle) * r;
+      vertex(x, -half, z);
+      vertex(x, half, z);
     }
     endShape();
+    
+    beginShape(TRIANGLE_FAN);
+    vertex(0, -half, 0);
+    for (int i = 0; i <= n; i++) {
+      float angle = TWO_PI / n * i;
+      vertex(cos(angle) * r, -half, sin(angle) * r);
+    } 
+    endShape(); 
+    
+    beginShape(TRIANGLE_FAN);
+    vertex(0, half, 0);
+    for (int i=0; i <= n; i++) {
+      float angle = TWO_PI / n * i;
+      vertex(cos(angle) * r, half, sin(angle) * r);
+    }
+    endShape();
+    
+      
 }
