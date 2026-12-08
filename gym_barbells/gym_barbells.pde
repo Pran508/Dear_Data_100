@@ -16,7 +16,10 @@
 //   Mouse wheel, +/- = zoom in / out
 //   R or the button  = glide back to the normal view
 //   Click a date, 1-9 = choose which week is shown in the panel
+//   Esc              = close the sketch
 //
+// The window can be stretched by dragging its edges, or made as big as the
+// screen with its maximise button. Everything resizes to fit.
 // The data lives in data/gym.csv. Add a new row there after each session.
  
 import java.time.LocalDate;
@@ -24,7 +27,8 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.Locale;
  
-
+//  Settings you can change 
+boolean startFullScreen = false;   // true = open in full screen (Esc closes it)
 int plannedWeeks = 9;         // how many bars to draw. Bars with no sessions stay empty
                               // until you add that week's rows to gym.csv
 float barRadius = 5;
@@ -35,11 +39,13 @@ float minPlate = 18;          // plate radius for a 45 minute session
 float maxPlate = 36;          // plate radius for a 95 minute session
 int sides = 48;               // how smooth the round shapes are
 float panelWidth = 290;       // width of the key on the right
+float textScale = 0;          // size of the text and key: 0 = grows with the window,
+                              // or pick a fixed size, e.g. 1.5 = one and a half times
  
 float rotateSpeed = 0.03;     // how fast WASD / QE rotate
 float moveSpeed = 6;          // how fast the arrow keys move the rack
  
-// What each label looks like 
+//  What each label looks like 
 // Dark, painted cast-iron style colours
 String[] moods     = {"Tired",   "Content", "Angry",   "Motivated", "Anxious"};
 color[]  moodCols  = {#2B4562,   #2E5E3A,   #7A1F1B,   #9A7420,     #4E3566};
@@ -54,7 +60,7 @@ float[]  timeLight = {1.0,       0.92,     0.84,        0.74,      0.64,    0.55
  
 String[] dayNames  = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
  
-// View (changed by the keys)
+//  View (changed by the keys) 
 float startTurn = -0.4;
 float startTilt = -0.15;
 float turn = startTurn;       // A / D
@@ -66,14 +72,14 @@ float zoom = 1;               // + / -
  
 boolean resetting = false;    // true while the rack is gliding back to normal
  
-// Reset button (top right of the rack area)
+// Button size
 float buttonW = 112;
 float buttonH = 30;
  
 boolean[] keyHeld = new boolean[128];
 boolean upHeld, downHeld, leftHeld, rightHeld;
  
-//  Data 
+// Data 
 ArrayList<Session> sessions = new ArrayList<Session>();
 int numWeeks = 0;
 String[] weekLabels;
@@ -91,11 +97,31 @@ float[] dayLabelY = new float[7];
 PFont uiFont;
 PFont plateFont;
  
+// Picks the window size: full screen, or a window that fits your screen
+// (leaving room for the taskbar and title bar)
+void settings() {
+  if (startFullScreen) {
+    fullScreen(P3D);
+  } else {
+    size(normalW(), normalH(), P3D);
+  }
+  // One sketch pixel = one screen pixel. Without this, newer versions of
+  // Processing draw everything at double size on high-resolution screens.
+  pixelDensity(1);
+}
+ 
+int normalW() {
+  return (int) (displayWidth * 0.85);
+}
+ 
+int normalH() {
+  return (int) (displayHeight * 0.8);
+}
+ 
 void setup() {
-  size(1100, 680, P3D);
-  surface.setResizable(true);     // you can drag the window bigger or maximise it
-  surface.setLocation(20, 20);
-  uiFont = createFont("SansSerif", 14);
+  // Lets you drag the window's edges or maximise it (Processing opens it in the middle of the screen)
+  if (!startFullScreen) surface.setResizable(true);
+  uiFont = createFont("SansSerif", 32);   // made big so it stays sharp when scaled up
   plateFont = createFont("SansSerif.bold", 48);
   loadData();
   selectedWeek = lastDataWeek;    // start on the most recent week with sessions
@@ -112,6 +138,7 @@ void draw() {
   }
  
   if (!focused) clearKeys();      // stop rotating if the window loses focus
+  updateUiScale();
   updateView();
  
   // 1. The 3D rack
@@ -132,12 +159,15 @@ void draw() {
   noLights();
   hint(DISABLE_DEPTH_TEST);
   textFont(uiFont);
+  pushMatrix();
+  scale(ui);                      // makes the text, key and buttons bigger in a big window
   drawRackLabels();
   drawTitle();
   drawControls();
-  drawResetButton();
+  drawButtons();
   drawKey();
   drawWeekPanel();
+  popMatrix();
   hint(ENABLE_DEPTH_TEST);
 }
  
@@ -156,7 +186,7 @@ class Session {
  
 void loadData() {
   Table table = loadTable("gym.csv", "header");
-  // Accepts 06/10/26, 6/10/26 and 06/10/2026 
+  // Accepts 06/10/26, 6/10/26 and 06/10/2026 (Excel sometimes changes the year to 4 digits)
   DateTimeFormatter inFormat = DateTimeFormatter.ofPattern("d/M/[yyyy][yy]");
   LocalDate firstMonday = null;
   LocalDate firstDate = null;
@@ -328,14 +358,14 @@ void zoomBy(float amount) {
  
 // Clicking the button resets the view; clicking a week's date (or its total) chooses that week
 void mouseClicked() {
-  if (overResetButton()) {
+  if (overButton(resetX())) {
     resetView();
     return;
   }
   for (int w = 0; w < numWeeks; w++) {
-    float dLeft  = dist(mouseX, mouseY, weekLabelX[w] - 22, weekLabelY[w]);
-    float dRight = dist(mouseX, mouseY, totalLabelX[w] + 22, totalLabelY[w]);
-    if (dLeft < 28 || dRight < 28) {
+    float dLeft  = dist(mouseX, mouseY, weekLabelX[w] - 22 * ui, weekLabelY[w]);
+    float dRight = dist(mouseX, mouseY, totalLabelX[w] + 22 * ui, totalLabelY[w]);
+    if (dLeft < 28 * ui || dRight < 28 * ui) {
       selectedWeek = w;
       return;
     }
@@ -420,9 +450,9 @@ void applyRackTransform() {
   // Shrink or grow the rack so it fits the window
   float rackW = 2 * (sleeveEnd() + 120);   // extra room for the labels and perspective
   float rackH = (numWeeks - 1) * weekSpacing + 2 * maxPlate + 50;
-  float fit = min((width - panelWidth - 40) / rackW, (height - 100) / rackH);
+  float fit = min((width - panelWidth * ui - 40) / rackW, (height - 110 * ui) / rackH);
  
-  translate((width - panelWidth) / 2 - 15 + panX, height / 2 + 15 + panY, 0);
+  translate((width - panelWidth * ui) / 2 - 15 + panX, height / 2 + 15 * ui + panY, 0);
   scale(fit * zoom);
   rotateZ(spin);    // Q / E
   rotateX(tilt);    // W / S
@@ -571,12 +601,41 @@ void findLabelPositions() {
   }
 }
  
+// Text and key size 
+ 
+float ui = 1;   // how much the text, key and buttons are scaled up
+ 
+void updateUiScale() {
+  if (textScale > 0) {
+    ui = textScale;
+  } else {
+    ui = constrain(min(width / 1000.0, height / 620.0), 1, 2.5);   // grows with the window
+  }
+}
+ 
+// The window size and mouse position measured in "key units" (before scaling)
+float uiW() {
+  return width / ui;
+}
+ 
+float uiH() {
+  return height / ui;
+}
+ 
+float uiMouseX() {
+  return mouseX / ui;
+}
+ 
+float uiMouseY() {
+  return mouseY / ui;
+}
+ 
 void drawRackLabels() {
   textSize(13);
   fill(185);
   textAlign(CENTER, BOTTOM);
   for (int d = 0; d < 7; d++) {
-    text(dayNames[d], dayLabelX[d], dayLabelY[d]);
+    text(dayNames[d], dayLabelX[d] / ui, dayLabelY[d] / ui);
   }
   for (int w = 0; w < numWeeks; w++) {
     if (w == selectedWeek) {
@@ -585,12 +644,12 @@ void drawRackLabels() {
       fill(165);
     }
     textAlign(RIGHT, CENTER);
-    text(weekLabels[w], weekLabelX[w], weekLabelY[w]);
+    text(weekLabels[w], weekLabelX[w] / ui, weekLabelY[w] / ui);
     textAlign(LEFT, CENTER);
     if (weekCounts[w] > 0) {
-      text(weekTotals[w] + " min", totalLabelX[w], totalLabelY[w]);
+      text(weekTotals[w] + " min", totalLabelX[w] / ui, totalLabelY[w] / ui);
     } else {
-      text("-", totalLabelX[w], totalLabelY[w]);
+      text("-", totalLabelX[w] / ui, totalLabelY[w] / ui);
     }
   }
 }
@@ -599,11 +658,15 @@ void drawRackLabels() {
 // Flat 2D panel: title, key and the selected week
 
  
+float titleRight = 0;   // where the title ends, so the button can avoid it
+ 
 void drawTitle() {
   fill(255);
   textAlign(LEFT, TOP);
   textSize(17);
-  text("Gym sessions, " + dateRange, 20, 14);
+  String title = "Gym sessions, " + dateRange;
+  text(title, 20, 14);
+  titleRight = 20 + textWidth(title);
   fill(175);
   textSize(12);
   text("Each bar is one week. Each plate is one session.", 20, 38);
@@ -613,50 +676,70 @@ void drawControls() {
   fill(165);
   textAlign(LEFT, BOTTOM);
   textSize(12);
-  text("W/S tilt   A/D turn   Q/E spin   Arrow keys move   Mouse wheel or +/- zoom   R reset   Click a date or 1-9: choose week", 20, height - 12);
+  String line1 = "W/S tilt   A/D turn   Q/E spin   Arrow keys move   Mouse wheel or +/- zoom";
+  String line2 = "R reset   Click a date or 1-9: choose week   Esc close";
+  float room = uiW() - panelWidth - 40;
+  if (textWidth(line1 + "   " + line2) < room) {
+    text(line1 + "   " + line2, 20, uiH() - 12);    // fits on one line
+  } else {
+    text(line1, 20, uiH() - 28);                     // split over two lines
+    text(line2, 20, uiH() - 12);
+  }
 }
  
-float buttonX() {
-  return width - panelWidth - buttonW - 16;
+//Buttons (top right of the rack area)
+ 
+float resetX() {
+  return uiW() - panelWidth - buttonW - 16;
 }
  
 float buttonY() {
+  if (resetX() < titleRight + 16) {
+    return 60;    // window too narrow: move the button below the title
+  }
   return 14;
 }
  
-boolean overResetButton() {
-  return mouseX > buttonX() && mouseX < buttonX() + buttonW
-      && mouseY > buttonY() && mouseY < buttonY() + buttonH;
+boolean overButton(float x) {
+  return uiMouseX() > x && uiMouseX() < x + buttonW
+      && uiMouseY() > buttonY() && uiMouseY() < buttonY() + buttonH;
 }
  
-void drawResetButton() {
-  boolean hover = overResetButton();
-  if (hover) {
-    fill(95, 95, 100);
+void drawButtons() {
+  drawButton(resetX(), "Reset view");
+ 
+  if (overButton(resetX())) {
     cursor(HAND);
   } else {
-    fill(70, 70, 75);
     cursor(ARROW);
+  }
+}
+ 
+void drawButton(float x, String label) {
+  if (overButton(x)) {
+    fill(95, 95, 100);
+  } else {
+    fill(70, 70, 75);
   }
   stroke(130);
   strokeWeight(1);
-  rect(buttonX(), buttonY(), buttonW, buttonH, 6);
+  rect(x, buttonY(), buttonW, buttonH, 6);
   noStroke();
  
   fill(240);
   textAlign(CENTER, CENTER);
   textSize(13);
-  text("Reset view", buttonX() + buttonW / 2, buttonY() + buttonH / 2 - 1);
+  text(label, x + buttonW / 2, buttonY() + buttonH / 2 - 1);
 }
  
 void drawKey() {
-  float x1 = width - panelWidth + 10;
+  float x1 = uiW() - panelWidth + 10;
   float x2 = x1 + 140;
   float y = 14;
  
   // Panel background
   fill(36, 36, 39);
-  rect(width - panelWidth, 0, panelWidth, height);
+  rect(uiW() - panelWidth, 0, panelWidth, uiH());
  
   fill(255);
   textAlign(LEFT, TOP);
@@ -709,7 +792,7 @@ void drawKey() {
   y = 160;
   fill(175);
   text("Plate face", x1, y);
-  drawPlateKey(x1 + 55, y + 70, 48);
+  drawPlateKey(x1 + 68, y + 70, 48);
  
   // Size (drawn like a plate seen from the side)
   fill(175);
@@ -760,7 +843,7 @@ void drawPlateKey(float cx, float cy, float r) {
 }
  
 void drawWeekPanel() {
-  float x = width - panelWidth + 10;
+  float x = uiW() - panelWidth + 10;
   float y = 320;
  
   fill(255);
